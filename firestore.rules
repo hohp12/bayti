@@ -1,0 +1,48 @@
+rules_version = '2';
+// قواعد أمان «بيتي»: لا يقرأ أو يكتب بيانات المنزل إلا أفراده المعتمدون.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function homeDoc(h) { return /databases/$(database)/documents/homes/$(h); }
+    function isMember(h) {
+      return signedIn() && h is string && exists(homeDoc(h))
+        && request.auth.uid in get(homeDoc(h)).data.uids;
+    }
+
+    // المنزل: يراه ويعدّله أفراده فقط، ومن ينشئه يكون أول أفراده
+    match /homes/{homeId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.uids;
+      allow create: if signedIn() && request.resource.data.uids == [request.auth.uid];
+      allow update: if signedIn() && request.auth.uid in resource.data.uids
+        && request.resource.data.uids.size() > 0;
+      allow delete: if false;
+    }
+
+    // الأفراد: طلب الانضمام برمز الدعوة ينشئ سجلاً معلّقاً بدور «مشاهد» فقط
+    match /members/{id} {
+      allow read: if isMember(resource.data.homeId)
+        || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isMember(request.resource.data.homeId)
+        || (signedIn() && request.resource.data.uid == request.auth.uid
+            && request.resource.data.pending == true
+            && request.resource.data.roleId == 'viewer');
+      allow update: if isMember(resource.data.homeId)
+        && request.resource.data.homeId == resource.data.homeId;
+      allow delete: if false;
+    }
+
+    // بقية بيانات المنزل (لا حذف نهائي؛ الحذف أرشفة)
+    match /{col}/{id} {
+      function known() {
+        return col in ['sections','items','issues','tasks','plants','zones','techs',
+                       'expenses','stock','safety','audit','notifs'];
+      }
+      allow read: if known() && isMember(resource.data.homeId);
+      allow create: if known() && isMember(request.resource.data.homeId);
+      allow update: if known() && isMember(resource.data.homeId)
+        && request.resource.data.homeId == resource.data.homeId;
+      allow delete: if false;
+    }
+  }
+}
