@@ -1,0 +1,88 @@
+name: بناء تطبيق بيتي
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: تثبيت المكتبات
+        run: npm install --no-audit --no-fund
+
+      - name: تجميع مكتبة Firebase
+        run: npm run build
+
+      - name: تجهيز نسخة الويب
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: www
+
+      - name: إنشاء مشروع أندرويد
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          npx cap add android
+          npx @capacitor/assets generate --android --iconBackgroundColor '#0e3b43' --iconBackgroundColorDark '#0e3b43' --splashBackgroundColor '#0e3b43' --splashBackgroundColorDark '#0a2a30' || echo "تخطي الأيقونات"
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo "window.ANDROID_PUSH = true;" > www/push-flag.js
+            echo "تم تفعيل إشعارات أندرويد"
+          fi
+          npx cap sync android
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n</manifest>#' android/app/src/main/AndroidManifest.xml
+
+      - name: بناء ملف APK
+        run: |
+          mkdir -p ~/.android
+          cp keys/debug.keystore ~/.android/debug.keystore
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk ../bayti.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bayti-apk
+          path: bayti.apk
+
+      - name: نشر APK في صفحة الإصدارات
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: أحدث نسخة من تطبيق بيتي
+          body: "نزّل ملف bayti.apk على جوال أندرويد وثبّته."
+          files: bayti.apk
+          make_latest: true
+
+  pages:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
