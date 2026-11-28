@@ -7,7 +7,7 @@ function aiErr(e){const c=e&&e.code;return c==='no_key'?L('فعّل الذكاء
 
 /* pick the newest Flash model this key can use (model names change often) */
 async function gemModels(key){const c=lsGet('bayt-gmodels');if(c){try{const o=JSON.parse(c);if(Date.now()-o.at<5*864e5&&o.k===key.slice(-6)&&o.m.length)return o.m}catch(_){}}
-  let list=[];try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key='+encodeURIComponent(key));if(r.status===400||r.status===403){const j=await r.json().catch(()=>({}));throw{code:/location|region/i.test(j.error?.message||'')?'region':'bad_key'}}
+  let list=[];try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':key.trim()}});if(r.status===400||r.status===401||r.status===403){const j=await r.json().catch(()=>({}));throw{code:/location|region/i.test(j.error?.message||'')?'region':'bad_key'}}
     const j=await r.json();list=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/',''))}catch(e){if(e&&e.code)throw e;throw{code:'net'}}
   const ver=n=>{const m=n.match(/gemini-(\d+(?:\.\d+)?)/);return m?+m[1]:0};
   const ok=n=>/flash/.test(n)&&!/image|live|tts|audio|embed|thinking-exp|learnlm|8b/.test(n);
@@ -15,11 +15,11 @@ async function gemModels(key){const c=lsGet('bayt-gmodels');if(c){try{const o=JS
   const m=[...new Set([...ranked,'gemini-flash-latest'])].slice(0,6);lsSet('bayt-gmodels',JSON.stringify({at:Date.now(),k:key.slice(-6),m}));return m}
 const blob64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(b)});
 async function gemCall(contents,o){const key=GKEY();if(!key)throw{code:'no_key'};const models=await gemModels(key);let lastErr=null;
-  for(const m of models){let r;try{r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(key)}`,{method:'POST',headers:{'content-type':'application/json'},
+  for(const m of models){let r;try{r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':key.trim()},
       body:JSON.stringify({contents,generationConfig:{temperature:.2,maxOutputTokens:o.max||2048,...(o.json?{responseMimeType:'application/json'}:{})}})})}catch(_){throw{code:'net'}}
     if(r.ok){const j=await r.json();const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');if(!t&&j.promptFeedback?.blockReason)throw{message:L('رفض النموذج الطلب','The model declined the request')};return t}
     const j=await r.json().catch(()=>({}));const msg=j.error?.message||'';
-    if(r.status===400&&/API key/i.test(msg))throw{code:'bad_key'};if(/location is not supported|region/i.test(msg))throw{code:'region'};
+    if((r.status===400&&/API key/i.test(msg))||r.status===401)throw{code:'bad_key'};if(/location is not supported|region/i.test(msg))throw{code:'region'};
     lastErr=r.status===429?{code:'rate_limited'}:{message:msg};if(r.status===404||r.status===429||/limit: 0|not found|not supported for generateContent/i.test(msg)){continue}throw lastErr}
   throw lastErr||{code:'rate_limited'}}
 /* one entry point for every AI feature */
@@ -40,7 +40,7 @@ function privacyOk(){if(lsGet('bayt-privok'))return Promise.resolve(true);return
 /* settings */
 A.aiSetup=()=>{const adm=can('admin');openForm({title:L('الذكاء الاصطناعي','AI'),top:`<div class="note"><p style="margin-top:0">${L('يشغّل: البلاغ الصوتي الذكي، قراءة الفواتير، مسح البطاقات والجوازات، التعرف على الأجهزة، تصنيف رسائل البنك والواتساب، والمساعد.','Powers: smart voice reports, invoice reading, ID/passport scanning, device recognition, bank/WhatsApp message sorting, and the assistant.')}</p>
   <p><b>${L('مجاناً مع Google Gemini','Free with Google Gemini')}:</b> ${L('افتح','open')} <b dir="ltr">aistudio.google.com/apikey</b> ${L('بحساب Gmail، اضغط Create API key وانسخه هنا. بدون بطاقة.','with your Gmail, press Create API key and paste it here. No card needed.')}</p></div>`,
-  fields:[{k:'prov',label:L('المزوّد','Provider'),type:'select',options:[['gemini',L('Google Gemini (مجاني، موصى به)','Google Gemini (free, recommended)')],['claude',L('Claude (مدفوع، لا يُستخدم للتدريب)','Claude (paid, not used for training)')]]},{k:'gkey',label:L('مفتاح Gemini','Gemini key'),type:'password',ph:'AIza…'},{k:'ckey',label:L('مفتاح Claude (اختياري)','Claude key (optional)'),type:'password',ph:'sk-ant-…'},adm&&{k:'share',label:L('مشاركة المفتاح مع أفراد المنزل','Share the key with household members'),type:'check'},adm&&{k:'on',label:L('تفعيل المزايا الذكية في هذا المنزل','Enable AI for this home'),type:'check'}],
+  fields:[{k:'prov',label:L('المزوّد','Provider'),type:'select',options:[['gemini',L('Google Gemini (مجاني، موصى به)','Google Gemini (free, recommended)')],['claude',L('Claude (مدفوع، لا يُستخدم للتدريب)','Claude (paid, not used for training)')]]},{k:'gkey',label:L('مفتاح Gemini','Gemini key'),type:'password',ph:'AQ.… / AIza…'},{k:'ckey',label:L('مفتاح Claude (اختياري)','Claude key (optional)'),type:'password',ph:'sk-ant-…'},adm&&{k:'share',label:L('مشاركة المفتاح مع أفراد المنزل','Share the key with household members'),type:'check'},adm&&{k:'on',label:L('تفعيل المزايا الذكية في هذا المنزل','Enable AI for this home'),type:'check'}],
   data:{prov:AIPROV(),gkey:lsGet('bayt-gkey'),ckey:lsGet('bayt-aikey'),share:!!(H().gKey||H().aiKey),on:H().ai!==false},submit:L('حفظ واختبار','Save & test'),
   onSave:async v=>{lsSet('bayt-aiprov',v.prov);lsSet('bayt-gkey',v.gkey);lsSet('bayt-aikey',v.ckey);lsSet('bayt-gmodels','');
     if(adm)upd('homes',H().id,{aiProv:v.prov,gKey:v.share?(v.gkey||H().gKey||''):'',aiKey:v.share?(v.ckey||H().aiKey||''):'',ai:!!v.on},'إعداد الذكاء الاصطناعي');
