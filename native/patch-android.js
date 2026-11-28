@@ -1,0 +1,29 @@
+// يضيف إلى مشروع أندرويد: الكاميرا والميكروفون، المشاركة من الواتساب، وقراءة إشعارات البنك
+const fs = require('fs'), path = require('path');
+const app = 'android/app/src/main';
+const mf = path.join(app, 'AndroidManifest.xml');
+let m = fs.readFileSync(mf, 'utf8');
+const perms = ['android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS'];
+for (const p of perms) if (!m.includes(p)) m = m.replace('</manifest>', `    <uses-permission android:name="${p}" />\n</manifest>`);
+if (!m.includes('android.hardware.camera')) m = m.replace('</manifest>', '    <uses-feature android:name="android.hardware.camera" android:required="false" />\n</manifest>');
+if (!m.includes('BankListener')) m = m.replace('</application>', `        <service android:name=".BankListener" android:label="بيتي" android:exported="true" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+    </application>`);
+if (!m.includes('android.intent.action.SEND')) m = m.replace(/(<activity[\s\S]*?android:name="\.MainActivity"[\s\S]*?>)/, `$1
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>`);
+if (!m.includes('android:launchMode')) m = m.replace(/android:name="\.MainActivity"/, 'android:name=".MainActivity"\n            android:launchMode="singleTask"');
+fs.writeFileSync(mf, m);
+const dst = path.join(app, 'java/om/bayti/home');
+fs.mkdirSync(dst, { recursive: true });
+for (const f of ['MainActivity.java', 'BaytiNativePlugin.java', 'BankListener.java']) fs.copyFileSync(path.join('native/android', f), path.join(dst, f));
+console.log('Android project patched');

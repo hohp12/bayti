@@ -1,10 +1,10 @@
 {
   "name": "bayt-home",
-  "version": "1.1.0",
+  "version": "2.1.0",
   "private": true,
   "description": "بيتي - تطبيق إدارة المنزل",
   "scripts": {
-    "build": "esbuild src/fb.js --bundle --format=iife --minify --target=es2020 --outfile=www/vendor/fb.js"
+    "build": "esbuild src/fb.js --bundle --format=iife --minify --target=es2020 --outfile=www/vendor/fb.js && node native/fonts.js && node native/version.js"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",
@@ -19,6 +19,8 @@
   "devDependencies": {
     "@capacitor/assets": "^3.0.5",
     "@capacitor/cli": "^7.0.0",
-    "esbuild": "^0.24.0"
-  }
+    "esbuild": "^0.24.0",
+    "@fontsource/ibm-plex-sans-arabic": "^5.0.0"
+  },
+  "notes": "قراءة مخطط البيت بالذكاء الاصطناعي، وتنبيه التحديث مع زر تحديث مباشر"
 }

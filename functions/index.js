@@ -82,3 +82,62 @@ exports.morningSummary = onSchedule({ schedule: '0 7 * * *', timeZone: TZ, regio
     }
   }
 });
+
+/* ---------- اختياري: رقم واتساب للبيت (WhatsApp Cloud API) ----------
+   أي فرد يرسل رسالة نصية أو صوتية لرقم البيت → تُفهم بالذكاء الاصطناعي وتُسجل بلاغاً أو عملاً أو مصروفاً.
+   الإعدادات في ملف functions/.env:  WA_TOKEN, WA_PHONE_ID, WA_VERIFY, GEMINI_KEY (و GEMINI_MODEL اختياري) */
+const { onRequest } = require('firebase-functions/v2/https');
+const GRAPH = 'https://graph.facebook.com/v21.0/';
+const digits = s => String(s || '').replace(/\D/g, '');
+async function waSend(to, body) {
+  await fetch(GRAPH + process.env.WA_PHONE_ID + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.WA_TOKEN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body } }) }).catch(() => {});
+}
+async function waMedia(id) {
+  const m = await (await fetch(GRAPH + id, { headers: { Authorization: 'Bearer ' + process.env.WA_TOKEN } })).json();
+  const r = await fetch(m.url, { headers: { Authorization: 'Bearer ' + process.env.WA_TOKEN } });
+  return { data: Buffer.from(await r.arrayBuffer()).toString('base64'), mime: (m.mime_type || 'audio/ogg').split(';')[0] };
+}
+async function gemParse(text, media, secs, items, people) {
+  const parts = [{ text: `أنت مساعد تطبيق إدارة منزل. ${media ? 'استمع للرسالة الصوتية وافهمها.' : 'افهم الرسالة.'} أجب بـ JSON فقط:
+type: issue لعطل، task لعمل مطلوب، buy لشراء، expense لمبلغ صُرف. title عنوان عربي قصير. details. transcript. priority: urgent|high|mid|low.
+section من ${JSON.stringify(secs)} أو "". item من ${JSON.stringify(items)} أو "". assignee من ${JSON.stringify(people)} أو "". amount رقم أو null.
+${text ? 'الرسالة: ' + text : ''}` }];
+  if (media) parts.push({ inline_data: { mime_type: media.mime, data: media.data } });
+  const model = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }) });
+  const j = await r.json();
+  const t = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+  return JSON.parse(t.match(/\{[\s\S]*\}/)[0]);
+}
+exports.whatsapp = onRequest({ region: REGION }, async (req, res) => {
+  if (req.method === 'GET') { return req.query['hub.verify_token'] === process.env.WA_VERIFY ? res.send(req.query['hub.challenge']) : res.sendStatus(403); }
+  try {
+    const msgs = req.body?.entry?.[0]?.changes?.[0]?.value?.messages || [];
+    for (const m of msgs) {
+      const from = digits(m.from);
+      const mem = (await db.collection('members').get()).docs.find(d => { const p = digits(d.data().phone); return p && p.length >= 8 && from.endsWith(p.slice(-8)) && !d.data().pending && !d.data().archived && d.data().active !== false; });
+      if (!mem) { await waSend(m.from, 'رقمك غير مسجل في تطبيق بيتي. اطلب من مدير المنزل إضافة رقمك في ملفك.'); continue; }
+      const md = mem.data(), hid = md.homeId, home = (await db.doc('homes/' + hid).get()).data() || {};
+      const [secs, items, ppl] = await Promise.all(['sections', 'items', 'members'].map(c => db.collection(c).where('homeId', '==', hid).get()));
+      let media = null, text = m.text?.body || m.image?.caption || '';
+      if (m.type === 'audio' || m.type === 'voice') media = await waMedia(m.audio?.id || m.voice?.id);
+      if (!text && !media) { await waSend(m.from, 'أرسل رسالة نصية أو صوتية تصف المشكلة أو العمل.'); continue; }
+      const live = q => q.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => !x.archived && !x.pending);
+      const S = live(secs), I = live(items), Pp = live(ppl);
+      const r = await gemParse(text, media, S.map(s => s.name), I.map(i => i.name), Pp.map(p => p.name));
+      const sec = S.find(s => s.name === r.section), it = I.find(i => i.name === r.item), who = Pp.find(p => p.name === r.assignee);
+      const now = new Date().toISOString(), review = home.waReview !== false;
+      const base = { homeId: hid, createdAt: now, updatedAt: now, updatedBy: mem.id, src: 'واتساب', review };
+      let ref, label;
+      if (r.type === 'expense') { ref = db.collection('expenses').doc(); label = 'مصروف'; await ref.set({ ...base, title: r.title, amount: Math.round((+r.amount || 0) * 10 ** (home.dec ?? 3)), date: now.slice(0, 10), cat: 'other', payer: mem.id, method: 'cash', notes: r.details || '', status: review ? 'pending' : 'approved' }); }
+      else if (r.type === 'task' || r.type === 'buy') { ref = db.collection('tasks').doc(); label = r.type === 'buy' ? 'قائمة شراء' : 'عمل'; await ref.set({ ...base, name: r.title, kind: r.type === 'buy' ? 'buy' : 'other', freq: 'o', every: 1, start: now.slice(0, 10), due: now.slice(0, 10), base: 'actual', remind: 0, who: who?.id || '', secId: sec?.id || '', desc: r.details || '', checklist: [], history: [], createdByM: mem.id }); }
+      else { ref = db.collection('issues').doc(); label = 'بلاغ'; await ref.set({ ...base, title: r.title, notes: [r.details, r.transcript ? '«' + r.transcript + '»' : ''].filter(Boolean).join('\n'), priority: ['urgent', 'high', 'mid', 'low'].includes(r.priority) ? r.priority : 'mid', secId: sec?.id || it?.secId || '', itemId: it?.id || '', status: who ? 'assigned' : 'new', who: who?.id || '', side: 'internal', reportedBy: mem.id, comments: [], log: [{ at: now, by: mem.id, text: 'تم التسجيل من الواتساب' }] }); }
+      const admins = Pp.filter(p => ['owner', 'super'].includes(p.roleId)).map(p => p.id);
+      await db.collection('notifs').add({ homeId: hid, to: admins.filter(a => a !== mem.id), text: (review ? 'بانتظار موافقتك: ' : '') + label + ' من الواتساب: ' + r.title, href: (label === 'بلاغ' ? 'issue-' : label === 'مصروف' ? 'money' : 'task-') + (label === 'مصروف' ? '' : ref.id), type: review ? 'approval' : 'issue', at: now, readBy: [], createdAt: now, updatedAt: now });
+      await waSend(m.from, `✓ سُجّل ${label}: ${r.title}${review ? '\n(بانتظار موافقة المدير)' : ''}`);
+    }
+  } catch (e) { console.error(e); }
+  res.sendStatus(200);
+});

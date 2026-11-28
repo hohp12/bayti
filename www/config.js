@@ -10,3 +10,6 @@ window.FIREBASE_CONFIG = {
 
 // اختياري — لإشعارات iPhone ونسخة الويب: Project settings ← Cloud Messaging ← Web Push certificates ← Key pair
 window.FIREBASE_VAPID_KEY = "";
+
+// رابط فحص التحديثات (نسخة GitHub Pages)
+window.UPDATE_URL = "https://hohp12.github.io/bayti/version.json";

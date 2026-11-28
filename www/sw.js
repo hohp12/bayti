@@ -1,6 +1,6 @@
 // يحفظ واجهة التطبيق ليعمل دون إنترنت (نسخة الويب وiPhone)
-const C = 'bayt-shell-v2';
-const SHELL = ['./', './index.html', './config.js', './push-flag.js', './vendor/fb.js', './vendor/qr.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
+const C = 'bayt-shell-v4';
+const SHELL = ['./', './index.html', './config.js', './push-flag.js', './vendor/fb.js', './vendor/qr.js', './css/app.css', './js/core.js', './js/views.js', './js/actions.js', './js/qr.js', './js/house.js', './js/main.js', './js/shell.js', './js/ai.js', './js/works.js', './js/money.js', './js/people.js', './js/export.js', './js/native.js', './js/extras.js', './js/i18n.js', './js/boot.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
 });
@@ -9,7 +9,7 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.endsWith('version.json')) return;
   e.respondWith(
     fetch(e.request).then(r => { const cp = r.clone(); caches.open(C).then(c => c.put(e.request, cp)); return r; })
       .catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))

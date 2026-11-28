@@ -36,7 +36,7 @@ service cloud.firestore {
     match /{col}/{id} {
       function known() {
         return col in ['sections','items','issues','tasks','plants','zones','techs',
-                       'expenses','stock','safety','audit','notifs'];
+                       'expenses','stock','safety','audit','notifs','records'];
       }
       allow read: if known() && isMember(resource.data.homeId);
       allow create: if known() && isMember(request.resource.data.homeId);
