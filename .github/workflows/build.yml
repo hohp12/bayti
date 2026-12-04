@@ -36,10 +36,16 @@ jobs:
       - name: تجميع مكتبة Firebase
         run: npm run build
 
+      - name: حزمة التحديث الداخلي (تُنزَّل داخل التطبيق دون إعادة تثبيت)
+        run: |
+          rm -rf pages && cp -r www pages
+          cd www && zip -qr ../pages/bundle.zip . -x '.*' && cd ..
+          ls -la pages/bundle.zip
+
       - name: تجهيز نسخة الويب
         uses: actions/upload-pages-artifact@v3
         with:
-          path: www
+          path: pages
 
       - name: إنشاء مشروع أندرويد
         env:
