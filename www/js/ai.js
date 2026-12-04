@@ -12,15 +12,18 @@ async function gemModels(key){const c=lsGet('bayt-gmodels');if(c){try{const o=JS
   const ver=n=>{const m=n.match(/gemini-(\d+(?:\.\d+)?)/);return m?+m[1]:0};
   const ok=n=>/flash/.test(n)&&!/image|live|tts|audio|embed|thinking-exp|learnlm|8b/.test(n);
   const ranked=list.filter(ok).sort((a,b)=>{const pa=/preview|exp/.test(a)?1:0,pb=/preview|exp/.test(b)?1:0;const la=/lite/.test(a)?1:0,lb=/lite/.test(b)?1:0;return (pa-pb)||(ver(b)-ver(a))||(la-lb)||a.localeCompare(b)});
-  const m=[...new Set(['gemini-flash-latest',...ranked,'gemini-flash-lite-latest'])].slice(0,7);lsSet('bayt-gmodels',JSON.stringify({at:Date.now(),k:key.slice(-6),m}));return m}
+  const m=[...new Set(['gemini-flash-latest','gemini-flash-lite-latest',...ranked])].slice(0,7);lsSet('bayt-gmodels',JSON.stringify({at:Date.now(),k:key.slice(-6),m}));return m}
 const blob64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(b)});
-async function gemCall(contents,o){const key=GKEY();if(!key)throw{code:'no_key'};const models=await gemModels(key);let lastErr=null;
+async function gemCall(contents,o){const key=GKEY();if(!key)throw{code:'no_key'};const all=await gemModels(key);let lastErr=null;
+  /* the model that answered last time goes first; models that were busy in the last 10 minutes go last */
+  let ok='',bz={};try{ok=localStorage.getItem('bayt-gok')||'';bz=JSON.parse(localStorage.getItem('bayt-gbusy')||'{}')}catch(_){}const now=Date.now();
+  const models=[...new Set([ok,...all].filter(Boolean))].sort((a,b)=>((bz[a]||0)>now?1:0)-((bz[b]||0)>now?1:0));
   for(const m of models){let r;try{r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':key.trim()},
       body:JSON.stringify({contents,generationConfig:{temperature:.2,maxOutputTokens:o.max||2048,...(o.json?{responseMimeType:'application/json'}:{})}})})}catch(_){throw{code:'net'}}
-    if(r.ok){const j=await r.json();const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');if(!t&&j.promptFeedback?.blockReason)throw{message:L('رفض النموذج الطلب','The model declined the request')};return t}
+    if(r.ok){try{localStorage.setItem('bayt-gok',m)}catch(_){}const j=await r.json();const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');if(!t&&j.promptFeedback?.blockReason)throw{message:L('رفض النموذج الطلب','The model declined the request')};return t}
     const j=await r.json().catch(()=>({}));const msg=j.error?.message||'';
     if((r.status===400&&/API key/i.test(msg))||r.status===401)throw{code:'bad_key'};if(/location is not supported|region/i.test(msg))throw{code:'region'};
-    const busy=r.status>=500||/high demand|overloaded|unavailable|try again later/i.test(msg);
+    const busy=r.status>=500||/high demand|overloaded|unavailable|try again later/i.test(msg);if(busy||r.status===429){bz[m]=now+10*60e3;try{localStorage.setItem('bayt-gbusy',JSON.stringify(bz))}catch(_){}}
     lastErr=busy?{message:L('خدمة Gemini مزدحمة الآن، حاول بعد دقيقة','Gemini is busy right now, try again in a minute')}:r.status===429?{code:'rate_limited'}:{message:msg};if(busy||r.status===404||r.status===429||/limit: 0|not found|not supported for generateContent/i.test(msg)){continue}throw lastErr}
   if(!o._again&&lastErr&&lastErr.message){await new Promise(z=>setTimeout(z,2500));return gemCall(contents,{...o,_again:1})}
   throw lastErr||{code:'rate_limited'}}
