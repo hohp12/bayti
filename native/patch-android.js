@@ -36,3 +36,21 @@ let g = fs.readFileSync(gradle, 'utf8');
 g = g.replace(/versionCode\s+\d+/, 'versionCode ' + code).replace(/versionName\s+"[^"]*"/, `versionName "${pkg.version}"`);
 fs.writeFileSync(gradle, g);
 console.log('versionCode', code);
+// توقيع ثابت لكل نسخة من ملف keys/debug.keystore — بدونه قد يوقّع GitHub كل نسخة بمفتاح عشوائي فيرفض الجوال التحديث
+if (!g.includes('signingConfigs.bayti')) {
+  g = fs.readFileSync(gradle, 'utf8');
+  g = g.replace(/android\s*\{/, `android {
+    signingConfigs {
+        bayti {
+            storeFile file("\${rootDir}/../keys/debug.keystore")
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.bayti }
+    }`);
+  fs.writeFileSync(gradle, g);
+  console.log('signing: fixed key');
+}
