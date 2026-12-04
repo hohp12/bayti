@@ -1,38 +1,64 @@
 rules_version = '2';
-// قواعد أمان «بيتي»: لا يقرأ أو يكتب بيانات المنزل إلا أفراده المعتمدون.
+// قواعد أمان «بيتي» v3
+// - الدخول بحسابات موثّقة فقط (بريد مؤكَّد أو حساب Google)
+// - لا يقرأ أو يكتب بيانات المكان إلا أفراده المعتمدون
+// - المدير وحده يغيّر الأفراد والأدوار ويحذف نهائياً
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function signedIn() { return request.auth != null; }
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
     function homeDoc(h) { return /databases/$(database)/documents/homes/$(h); }
+    function homeData(h) { return get(homeDoc(h)).data; }
     function isMember(h) {
       return signedIn() && h is string && exists(homeDoc(h))
-        && request.auth.uid in get(homeDoc(h)).data.uids;
+        && request.auth.uid in homeData(h).uids;
+    }
+    function isOwner(h) {
+      return isMember(h) && request.auth.uid in homeData(h).get('owners', []);
     }
 
-    // المنزل: يراه ويعدّله أفراده فقط، ومن ينشئه يكون أول أفراده
+    // المكان
     match /homes/{homeId} {
       allow read: if signedIn() && request.auth.uid in resource.data.uids;
-      allow create: if signedIn() && request.resource.data.uids == [request.auth.uid];
+      allow create: if signedIn()
+        && request.resource.data.uids == [request.auth.uid]
+        && request.resource.data.owners == [request.auth.uid];
+      // المدير يعدّل كل شيء. البقية يعدّلون الإعدادات العامة فقط دون الأفراد والمديرين والأدوار
       allow update: if signedIn() && request.auth.uid in resource.data.uids
-        && request.resource.data.uids.size() > 0;
-      allow delete: if false;
+        && request.resource.data.uids.size() > 0
+        && (
+          request.auth.uid in resource.data.get('owners', [])
+          || (!('owners' in resource.data) && request.resource.data.owners == [request.auth.uid])
+          || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uids', 'owners', 'roles'])
+        );
+      allow delete: if signedIn() && request.auth.uid in resource.data.get('owners', []);
     }
 
-    // الأفراد: طلب الانضمام برمز الدعوة ينشئ سجلاً معلّقاً بدور «مشاهد» فقط
+    // الأفراد
     match /members/{id} {
       allow read: if isMember(resource.data.homeId)
         || (signedIn() && resource.data.uid == request.auth.uid);
-      allow create: if isMember(request.resource.data.homeId)
+      // المدير يضيف أي فرد. غيره يرسل طلب انضمام معلّق فقط
+      allow create: if isOwner(request.resource.data.homeId)
+        || (isMember(request.resource.data.homeId) && request.resource.data.roleId in ['family', 'worker'] && !('uid' in request.resource.data && request.resource.data.uid != null))
         || (signedIn() && request.resource.data.uid == request.auth.uid
             && request.resource.data.pending == true
-            && request.resource.data.roleId == 'viewer');
-      allow update: if isMember(resource.data.homeId)
-        && request.resource.data.homeId == resource.data.homeId;
-      allow delete: if false;
+            && request.resource.data.roleId in ['viewer', 'family', 'worker']);
+      // المدير يعدّل الجميع. الفرد يعدّل سجله فقط دون الدور والصلاحيات
+      allow update: if request.resource.data.homeId == resource.data.homeId && (
+          isOwner(resource.data.homeId)
+          || (isMember(resource.data.homeId) && resource.data.uid == request.auth.uid
+              && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['roleId', 'extra', 'deny', 'active', 'uid', 'salary', 'scope']))
+          || (isMember(resource.data.homeId) && resource.data.get('uid', null) != request.auth.uid
+              && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['roleId', 'extra', 'deny', 'active', 'uid', 'pending', 'salary', 'scope']))
+        );
+      allow delete: if isOwner(resource.data.homeId)
+        || (signedIn() && resource.data.uid == request.auth.uid && resource.data.pending == true);
     }
 
-    // بقية بيانات المنزل (لا حذف نهائي؛ الحذف أرشفة)
+    // بقية بيانات المكان
     match /{col}/{id} {
       function known() {
         return col in ['sections','items','issues','tasks','plants','zones','techs',
@@ -42,7 +68,7 @@ service cloud.firestore {
       allow create: if known() && isMember(request.resource.data.homeId);
       allow update: if known() && isMember(resource.data.homeId)
         && request.resource.data.homeId == resource.data.homeId;
-      allow delete: if false;
+      allow delete: if known() && isOwner(resource.data.homeId);
     }
   }
 }

@@ -27,3 +27,12 @@ const dst = path.join(app, 'java/om/bayti/home');
 fs.mkdirSync(dst, { recursive: true });
 for (const f of ['MainActivity.java', 'BaytiNativePlugin.java', 'BankListener.java']) fs.copyFileSync(path.join('native/android', f), path.join(dst, f));
 console.log('Android project patched');
+// رقم الإصدار: مستوى الجزء الأصلي × 10000 + رقم البناء، حتى يعرف التطبيق هل يكفيه تحديث داخلي أم يحتاج تنزيل التطبيق
+const pkg = require('../package.json');
+const run = +(process.env.GITHUB_RUN_NUMBER || 1) % 10000;
+const code = (pkg.nativeLevel || 1) * 10000 + run;
+const gradle = 'android/app/build.gradle';
+let g = fs.readFileSync(gradle, 'utf8');
+g = g.replace(/versionCode\s+\d+/, 'versionCode ' + code).replace(/versionName\s+"[^"]*"/, `versionName "${pkg.version}"`);
+fs.writeFileSync(gradle, g);
+console.log('versionCode', code);

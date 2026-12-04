@@ -29,6 +29,7 @@ function render(){const main=$('#main');
   if(FBERR)html=`<div class="welcome card"><h1>تعذر تشغيل المزامنة</h1><p>${esc(FBERR)}</p></div>`;
   else if(CFG&&!AUTHED)html='<div class="empty">جاري التحميل…</div>';
   else if(CFG&&!FUSER)html=loginView();
+  else if(CFG&&FUSER&&typeof verifiedU==='function'&&!verifiedU(FUSER))html=verifyView();
   else if(MODE==='cloud'&&!HLOADED)html='<div class="empty">جاري تحميل بيانات المنزل…</div>';
   else if(MODE==='cloud'&&!LOADED&&H())html=`<div class="empty">جاري تحميل بيانات المنزل…${STALE?'<br>تعذر الوصول إلى البيانات حتى الآن، سيستمر المحاولة.':''}</div>`;
   else if(!h)html=welcome(false);

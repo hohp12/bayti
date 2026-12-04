@@ -105,7 +105,7 @@ section من ${JSON.stringify(secs)} أو "". item من ${JSON.stringify(items)}
 ${text ? 'الرسالة: ' + text : ''}` }];
   if (media) parts.push({ inline_data: { mime_type: media.mime, data: media.data } });
   const model = process.env.GEMINI_MODEL || 'gemini-flash-latest';
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_KEY },
     body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }) });
   const j = await r.json();
   const t = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');

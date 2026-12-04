@@ -4,7 +4,7 @@ const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const COLS=['homes','members','sections','items','issues','tasks','plants','zones','techs','expenses','stock','safety','audit','notifs','records'];
 const S={};COLS.forEach(c=>S[c]=[]);
 let DB=null,UID=null,ASSETS=null,SAMPLE=null,DICT=null,DL=null,MODE='local',RO=false,LOADED=false,STALE=false;
-const APPV='2.1.0';
+const APPV='3.0.0';
 const NATIVE=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
 const CAP=NATIVE?(window.Capacitor.Plugins||{}):{};
 const CFG=window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey&&!/ضع|PASTE/.test(window.FIREBASE_CONFIG.apiKey)?window.FIREBASE_CONFIG:null;
@@ -37,7 +37,7 @@ const fdt=s=>s?fd(s)+' '+ft(s):'—';
 const rel=s=>{if(!s)return '';const n=dd(todayS(),s.slice(0,10));if(n===0)return L('اليوم','today');if(n===1)return L('غداً','tomorrow');if(n===-1)return L('أمس','yesterday');return n>0?L('بعد '+N(n)+' يوم','in '+N(n)+' days'):L('منذ '+N(-n)+' يوم',N(-n)+' days ago')};
 const normD=v=>String(v??'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٫,]/g,'.');
 const dec=()=>H()?.dec??3;
-const curS=()=>{const c=H()?.cur||'ر.ع.';return EN()&&c==='ر.ع.'?'OMR':c};
+const curS=()=>{const h=H(),c=h?.cur||'ر.ع.';return EN()?(h?.curEn||(c==='ر.ع.'?'OMR':c)):c};
 const money=m=>N((m||0)/10**dec(),{minimumFractionDigits:dec(),maximumFractionDigits:dec()})+' '+curS();
 const toMinor=v=>{const x=parseFloat(normD(v));return isNaN(x)?0:Math.round(x*10**dec())};
 const fromMinor=m=>m?String(m/10**dec()):'';
@@ -58,14 +58,13 @@ const EXC0={maint:'صيانة',groceries:'مقاضي البيت',elec:'كهرب�
 const EXC=new Proxy({},{get:(o,k)=>EXC0[k]||(typeof k==='string'&&k.startsWith('c_')?k.slice(2):undefined),ownKeys:()=>[...Object.keys(EXC0),...((typeof H==='function'&&H()?.expcats)||[]).map(x=>'c_'+x)],getOwnPropertyDescriptor:(o,k)=>({enumerable:true,configurable:true,value:EXC0[k]||String(k).slice(2)})});
 const PAYM={cash:'نقداً',card:'بطاقة',transfer:'تحويل',other:'أخرى'};
 const SAFT={valve:'محبس مياه',breaker:'قاطع كهرباء',gas:'مفتاح غاز',ext:'طفاية حريق',aid:'إسعافات أولية',alarm:'جهاز إنذار',cam:'كاميرا مراقبة',other:'أخرى'};
-const PERMS={sec_add:'إضافة الأقسام مباشرة (دون طلب موافقة)',item_edit:'إضافة وتعديل الأغراض',issue_new:'تسجيل البلاغات',issue_assign:'إسناد البلاغات وتحديد جهة الإصلاح',issue_close:'اعتماد الإصلاح وإغلاق البلاغات',task_add:'إضافة وتعديل المهام الدورية',task_do:'تنفيذ المهام',exp_add:'تسجيل المصروفات',exp_approve:'اعتماد المصروفات',inv_view:'الاطلاع على المصروفات والفواتير',tech_add:'إضافة الفنيين والموردين',stock:'إدارة المخزون',safety:'إدارة الأمن والسلامة',admin:'الإعدادات والصلاحيات والأرشيف وسجل العمليات'};
+const PERMS={sec_add:'إضافة الأقسام مباشرة (دون طلب موافقة)',item_edit:'إضافة وتعديل الأغراض',issue_new:'تسجيل البلاغات',issue_assign:'إسناد البلاغات وتحديد جهة الإصلاح',issue_close:'اعتماد الإصلاح وإغلاق البلاغات',task_add:'إضافة وتعديل المهام الدورية',task_do:'تنفيذ المهام',exp_add:'تسجيل المصروفات',exp_approve:'اعتماد المصروفات',inv_view:'الاطلاع على المصروفات والفواتير',tech_add:'إضافة الفنيين والموردين',stock:'إدارة المخزون',safety:'إدارة الأمن والسلامة',admin:'الإعدادات والصلاحيات والأرشيف وسجل العمليات',money_view:'الاطلاع على قسم المال (الميزانيات والإيجارات والبنك)',people_view:'الاطلاع على قسم الناس والوثائق',salary:'إدارة رواتب العمال',del:'الحذف النهائي للبيانات'};
 const ROLES0=[
- {id:'owner',name:'مدير رئيسي',perms:Object.keys(PERMS)},
- {id:'super',name:'مشرف',perms:Object.keys(PERMS).filter(p=>p!=='admin')},
- {id:'family',name:'فرد أسرة',perms:['issue_new','task_do','exp_add','item_edit','inv_view']},
- {id:'staff',name:'موظف منزل',perms:['issue_new','task_do']},
- {id:'tech',name:'فني أو عامل مؤقت',perms:['task_do']},
- {id:'viewer',name:'مشاهد فقط',perms:[]}];
+ {id:'owner',name:'المدير',perms:Object.keys(PERMS)},
+ {id:'super',name:'المشرف',perms:Object.keys(PERMS).filter(p=>!['admin','del','salary'].includes(p))},
+ {id:'family',name:'فرد',perms:['issue_new','task_do','exp_add','item_edit','inv_view','people_view']},
+ {id:'worker',name:'عامل',perms:['issue_new','task_do']}];
+const ROLE_ALIAS={staff:'worker',tech:'worker',viewer:'family'};
 const CATS0=['تكييف','كهرباء وإنارة','سباكة ومياه','أجهزة مطبخ','أجهزة منزلية','أثاث','أبواب ونوافذ وأقفال','أمن وكاميرات','شبكات وإنترنت','ري وحدائق','طاقة شمسية','أخرى'];
 const SPECS0=['كهربائي','فني تكييف','سباك','فني كاميرات','فني شبكات','نجار','فني ألمنيوم','عامل زراعة','شركة تنظيف','فني أجهزة منزلية','صباغ','أخرى'];
 const STC0=['قطع غيار','لمبات','أدوات صيانة','مواد تنظيف','أسمدة ومبيدات','فلاتر','أخرى'];
@@ -113,8 +112,9 @@ const H=()=>{const hs=S.homes.filter(h=>!h.archived);return hs.find(h=>h.id===P.
 const inH=c=>{const h=H();return h?S[c].filter(x=>x.homeId===h.id&&!x.archived&&!x.pending):[]};
 const byId=(c,id)=>id?S[c].find(x=>x.id===id):null;
 const me=()=>{const h=H();if(!h)return null;return S.members.find(m=>m.homeId===h.id&&!m.archived&&!m.pending&&(MODE==='cloud'?(UID&&m.uid===UID):m.id===P.me[h.id]))||null};
-const roleOf=m=>(H()?.roles||ROLES0).find(r=>r.id===m?.roleId);
-const can=p=>{const m=me();if(!m||m.active===false||RO)return false;if(m.roleId==='owner')return true;return !!(roleOf(m)?.perms||[]).includes(p)||(m.extra||[]).includes(p)};
+const roleOf=m=>{if(!m)return;const id=ROLE_ALIAS[m.roleId]&&!(H()?.roles||[]).some(r=>r.id===m.roleId)?ROLE_ALIAS[m.roleId]:m.roleId;return (H()?.roles||ROLES0).find(r=>r.id===id)||ROLES0.find(r=>r.id===id)};
+const can=p=>{const m=me();if(!m||m.active===false||RO)return false;if(m.roleId==='owner')return true;if((m.deny||[]).includes(p))return false;return !!(roleOf(m)?.perms||[]).includes(p)||(m.extra||[]).includes(p)};
+const isOwner=()=>me()?.roleId==='owner';const isWorker=()=>roleOf(me())?.id==='worker';
 const who=id=>{const m=byId('members',id);return m?m.name:(byId('techs',id)?.name||'')};
 const secName=id=>byId('sections',id)?.name||'';
 const secPath=id=>{const out=[];let s=byId('sections',id),g=0;while(s&&g++<40){out.unshift(s);s=byId('sections',s.parent)}return out};
@@ -129,8 +129,10 @@ let lsT=0;function saveLocal(){clearTimeout(lsT);lsT=setTimeout(()=>{try{const o
 const QQ={};
 function cloudSet(col,obj){return FB.setDoc(FB.doc(FS,col,obj.id),JSON.parse(JSON.stringify(obj)))}
 function persist(col,obj){return cloudSet(col,obj).catch(e=>{const c=e&&e.code||'';toast(c.includes('permission')?'لا تملك صلاحية حفظ هذا العنصر':c.includes('resource-exhausted')?'تجاوزت الحد المجاني اليومي لقاعدة البيانات':String(e&&e.message||'').includes('longer than')||c.includes('invalid-argument')?'العنصر كبير جداً: قلّل عدد الصور':'تعذر الحفظ، ستتم المحاولة عند عودة الاتصال')})}
-function syncUids(hid){const h=byId('homes',hid);if(!h||MODE!=='cloud')return;const want=[...new Set(S.members.filter(m=>m.homeId===hid&&m.uid&&!m.pending&&!m.archived&&m.active!==false).map(m=>m.uid))];if(!want.includes(UID)&&me())want.push(UID);
-  const cur=h.uids||[];if(want.length===cur.length&&want.every(u=>cur.includes(u)))return;save('homes',{...JSON.parse(JSON.stringify(h)),uids:want},'',true)}
+function syncUids(hid){const h=byId('homes',hid);if(!h||MODE!=='cloud')return;const mine=S.members.find(m=>m.homeId===hid&&m.uid===UID&&!m.archived);if(!mine||mine.roleId!=='owner')return;
+  const act=S.members.filter(m=>m.homeId===hid&&m.uid&&!m.pending&&!m.archived&&m.active!==false);const want=[...new Set(act.map(m=>m.uid))];if(!want.includes(UID))want.push(UID);
+  const own=[...new Set(act.filter(m=>m.roleId==='owner').map(m=>m.uid))];if(!own.includes(UID))own.push(UID);
+  const same=(a,b)=>a.length===b.length&&a.every(u=>b.includes(u));if(same(want,h.uids||[])&&same(own,h.owners||[]))return;save('homes',{...JSON.parse(JSON.stringify(h)),uids:want,owners:own},'',true)}
 const SKIP=new Set(['tokens','updatedAt','updatedBy','history','comments','log','moves','photos','after','growth','care','movements','roles','quotes','parts']);
 const short=v=>{if(v==null||v==='')return '—';if(typeof v==='object')return Array.isArray(v)?N(v.length)+' عنصر':'…';return String(v).slice(0,60)};
 function save(col,obj,action,quiet){

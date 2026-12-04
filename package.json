@@ -1,10 +1,10 @@
 {
   "name": "bayt-home",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "private": true,
   "description": "بيتي - تطبيق إدارة المنزل",
   "scripts": {
-    "build": "esbuild src/fb.js --bundle --format=iife --minify --target=es2020 --outfile=www/vendor/fb.js && node native/fonts.js && node native/version.js"
+    "build": "esbuild src/fb.js --bundle --format=iife --minify --target=es2020 --outfile=www/vendor/fb.js && esbuild src/cap.js --bundle --format=iife --minify --target=es2020 --outfile=www/vendor/cap.js && node native/fonts.js && node native/version.js"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",
@@ -14,7 +14,9 @@
     "@capacitor/local-notifications": "^7.0.0",
     "@capacitor/push-notifications": "^7.0.0",
     "@capacitor/share": "^7.0.0",
-    "firebase": "^11.0.0"
+    "firebase": "^11.0.0",
+    "@capgo/capacitor-updater": "^7.0.0",
+    "@capacitor/browser": "^7.0.0"
   },
   "devDependencies": {
     "@capacitor/assets": "^3.0.5",
@@ -22,5 +24,6 @@
     "esbuild": "^0.24.0",
     "@fontsource/ibm-plex-sans-arabic": "^5.0.0"
   },
-  "notes": "قراءة مخطط البيت بالذكاء الاصطناعي، وتنبيه التحديث مع زر تحديث مباشر"
+  "notes": "حسابات موثّقة، أدوار جديدة (مدير، مشرف، فرد، عامل) ورواتب، إعداد المخطط، حتى ٥ أماكن، تحديث داخل التطبيق، مجسم أسلس",
+  "nativeLevel": 3
 }

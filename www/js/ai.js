@@ -11,8 +11,8 @@ async function gemModels(key){const c=lsGet('bayt-gmodels');if(c){try{const o=JS
     const j=await r.json();list=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/',''))}catch(e){if(e&&e.code)throw e;throw{code:'net'}}
   const ver=n=>{const m=n.match(/gemini-(\d+(?:\.\d+)?)/);return m?+m[1]:0};
   const ok=n=>/flash/.test(n)&&!/image|live|tts|audio|embed|thinking-exp|learnlm|8b/.test(n);
-  const ranked=list.filter(ok).sort((a,b)=>{const pa=/preview|exp/.test(a)?1:0,pb=/preview|exp/.test(b)?1:0;const la=/lite/.test(a)?1:0,lb=/lite/.test(b)?1:0;return (ver(b)-ver(a))||(pa-pb)||(la-lb)||a.localeCompare(b)});
-  const m=[...new Set([...ranked,'gemini-flash-latest'])].slice(0,6);lsSet('bayt-gmodels',JSON.stringify({at:Date.now(),k:key.slice(-6),m}));return m}
+  const ranked=list.filter(ok).sort((a,b)=>{const pa=/preview|exp/.test(a)?1:0,pb=/preview|exp/.test(b)?1:0;const la=/lite/.test(a)?1:0,lb=/lite/.test(b)?1:0;return (pa-pb)||(ver(b)-ver(a))||(la-lb)||a.localeCompare(b)});
+  const m=[...new Set(['gemini-flash-latest',...ranked,'gemini-flash-lite-latest'])].slice(0,7);lsSet('bayt-gmodels',JSON.stringify({at:Date.now(),k:key.slice(-6),m}));return m}
 const blob64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(b)});
 async function gemCall(contents,o){const key=GKEY();if(!key)throw{code:'no_key'};const models=await gemModels(key);let lastErr=null;
   for(const m of models){let r;try{r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':key.trim()},
@@ -20,7 +20,9 @@ async function gemCall(contents,o){const key=GKEY();if(!key)throw{code:'no_key'}
     if(r.ok){const j=await r.json();const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');if(!t&&j.promptFeedback?.blockReason)throw{message:L('رفض النموذج الطلب','The model declined the request')};return t}
     const j=await r.json().catch(()=>({}));const msg=j.error?.message||'';
     if((r.status===400&&/API key/i.test(msg))||r.status===401)throw{code:'bad_key'};if(/location is not supported|region/i.test(msg))throw{code:'region'};
-    lastErr=r.status===429?{code:'rate_limited'}:{message:msg};if(r.status===404||r.status===429||/limit: 0|not found|not supported for generateContent/i.test(msg)){continue}throw lastErr}
+    const busy=r.status>=500||/high demand|overloaded|unavailable|try again later/i.test(msg);
+    lastErr=busy?{message:L('خدمة Gemini مزدحمة الآن، حاول بعد دقيقة','Gemini is busy right now, try again in a minute')}:r.status===429?{code:'rate_limited'}:{message:msg};if(busy||r.status===404||r.status===429||/limit: 0|not found|not supported for generateContent/i.test(msg)){continue}throw lastErr}
+  if(!o._again&&lastErr&&lastErr.message){await new Promise(z=>setTimeout(z,2500));return gemCall(contents,{...o,_again:1})}
   throw lastErr||{code:'rate_limited'}}
 /* one entry point for every AI feature */
 async function aiAsk(prompt,o){o=o||{};if(H()?.ai===false)throw{message:L('المزايا الذكية معطلة من إعدادات المنزل','AI is turned off for this home')};

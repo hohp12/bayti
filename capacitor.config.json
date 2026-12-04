@@ -2,8 +2,18 @@
   "appId": "om.bayti.home",
   "appName": "بيتي",
   "webDir": "www",
-  "android": { "allowMixedContent": false },
+  "android": {
+    "allowMixedContent": false
+  },
   "plugins": {
-    "LocalNotifications": { "iconColor": "#0e3b43" }
+    "LocalNotifications": {
+      "iconColor": "#0e3b43"
+    },
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "appReadyTimeout": 15000,
+      "autoDeleteFailed": true,
+      "autoDeletePrevious": true
+    }
   }
 }

@@ -47,8 +47,8 @@ V.home=()=>{const h=H();const fl=inH('sections').filter(s=>!s.parent);
   const view=ui.hv==='2d'?plan2d(model):`<div class="fig3"><canvas id="c3"></canvas><div id="pick3"></div><div class="d3ctl"><button class="btn ghost sm" data-a="d3Zoom" data-id="1.25" aria-label="+">＋</button><button class="btn ghost sm" data-a="d3Zoom" data-id=".8" aria-label="-">－</button><button class="btn ghost sm" data-a="d3Reset" aria-label="reset">⟲</button></div></div>`;
   return head+chips+view+`<div class="legend"><span><i class="sd g"></i>${L('سليم','OK')}</span><span><i class="sd y"></i>${L('يحتاج متابعة','Attention')}</span><span><i class="sd r"></i>${L('عاجل','Urgent')}</span><span>📍 ${L('بلاغ مفتوح','Open issue')}</span><span class="note">${ui.hv==='3d'?L('اسحب للتدوير · إصبعان للتقريب والتحريك · اضغط غرفة','Drag to rotate · two fingers to zoom & pan · tap a room'):L('اضغط غرفة لفتحها · «تعديل» لتحريك الغرف والأجهزة','Tap a room · “Edit” to move rooms & devices')}</span></div>
   <div class="btns qa">${btn(L('＋ قسم','＋ Section'),'newSec','','ghost sm')}${can('item_edit')?btn(L('＋ جهاز','＋ Device'),'newItem','','ghost sm'):''}<a class="btn ghost sm" href="#sections">${L('شجرة الأقسام','Section tree')}</a><a class="btn ghost sm" href="#items">${L('الأجهزة','Devices')}</a></div>`+dash()};
-A.hv=k=>{ui.hv=k;draw()};A.d3Floor=id=>{ui.d3.floor=id;ui.d3.px=0;ui.d3.pz=0;draw()};
-A.d3Zoom=z=>{ui.d3.zoom=Math.max(.25,Math.min(8,ui.d3.zoom*(+z)));R3&&R3()};A.d3Reset=()=>{Object.assign(ui.d3,{yaw:-.65,pitch:.72,zoom:1,px:0,pz:0});R3&&R3()};
+A.hv=k=>{ui.hv=k;ui.d3.fit=true;draw()};A.d3Floor=id=>{ui.d3.floor=id;ui.d3.px=0;ui.d3.pz=0;ui.d3.zoom=1;ui.d3.fit=true;draw()};
+A.d3Zoom=z=>{if(R3zoom)R3zoom(+z);else{ui.d3.zoom=Math.max(.25,Math.min(8,ui.d3.zoom*(+z)));R3&&R3()}};A.d3Reset=()=>{Object.assign(ui.d3,{yaw:-.65,pitch:.72,zoom:1,px:0,pz:0,fit:true});R3&&R3()};
 
 /* ---------- 2D ---------- */
 ui.planEdit=ui.planEdit||false;
@@ -98,7 +98,7 @@ function svgOffset(m){const show=houseModel().filter(x=>ui.d3.floor==='all'?true
 const r1=v=>Math.round(v*10)/10;
 
 /* ---------- 3D renderer: perspective, cutaway front walls, near-plane clipping, inertia, pan & pinch ---------- */
-let R3=null,R3stop=null;
+let R3=null,R3stop=null,R3zoom=null;
 function setup3d(){if(R3stop)R3stop();const cv=$('#c3');if(!cv)return;const ctx=cv.getContext('2d');const st=ui.d3;const FH=3.2,WH=2.7,SL=.18;
   const model=houseModel();const vis=model.filter(m=>st.floor==='all'||m.f.id===st.floor);const solo=st.floor!=='all';
   const F=[],labels=[],pins=[],picks=[];let mnx=1e9,mny=1e9,mxx=-1e9,mxy=-1e9,mxz=0;
@@ -139,7 +139,7 @@ function setup3d(){if(R3stop)R3stop();const cv=$('#c3');if(!cv)return;const ctx=
   const NEAR=.25;const fpx=()=>Math.min(W,Hh)*1.05;
   const clip=P=>{const out=[];for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];const ia=a[2]>=NEAR,ib=b[2]>=NEAR;if(ia)out.push(a);if(ia!==ib){const t=(NEAR-a[2])/(b[2]-a[2]);out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,NEAR])}}return out};
   const scr=p=>{const f=fpx();return[W/2+p[0]*f/p[2],Hh/2-p[1]*f/p[2],p[2]]};
-  function paint(){const rc=cv.getBoundingClientRect();dpr=Math.min(2.5,window.devicePixelRatio||1);if(!rc.width)return;if(cv.width!==Math.round(rc.width*dpr)){cv.width=Math.round(rc.width*dpr);cv.height=Math.round(rc.height*dpr)}W=rc.width;Hh=rc.height;K=cam();
+  function paint(){const rc=cv.getBoundingClientRect();const busy=performance.now()-actT<160;dpr=Math.min(busy?1.25:2.5,window.devicePixelRatio||1);if(!rc.width)return;if(cv.width!==Math.round(rc.width*dpr)||cv.height!==Math.round(rc.height*dpr)){cv.width=Math.round(rc.width*dpr);cv.height=Math.round(rc.height*dpr)}W=rc.width;Hh=rc.height;K=cam();if(st.fit!==false){st.fit=false;autoFit()}
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,Hh);
     /* ground grid */
     ctx.strokeStyle='rgba(120,140,140,.16)';ctx.lineWidth=1;const g0x=Math.floor(mnx)-4,g1x=Math.ceil(mxx)+4,g0z=Math.floor(mny)-4,g1z=Math.ceil(mxy)+4;
@@ -160,7 +160,7 @@ function setup3d(){if(R3stop)R3stop();const cv=$('#c3');if(!cv)return;const ctx=
     ctx.direction=EN()?'ltr':'rtl';ctx.textAlign='center';ctx.textBaseline='middle';
     for(const l of labels){const c=toCam([l.x,l.y,l.z]);if(c[2]<NEAR)continue;const s=scr(c);const fs=Math.max(10,Math.min(14,240/c[2]));ctx.font=`600 ${fs}px "Bayti Sans","IBM Plex Sans Arabic",Tahoma,sans-serif`;const t=l.r.corr?L('ممر','Corridor'):l.r.s.name;const tw=ctx.measureText(t).width+12;
       ctx.fillStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.roundRect?ctx.roundRect(s[0]-tw/2,s[1]-fs*.8,tw,fs*1.6,7):ctx.rect(s[0]-tw/2,s[1]-fs*.8,tw,fs*1.6);ctx.fill();ctx.fillStyle='#13201f';ctx.fillText(t,s[0],s[1]+1)}}
-  let raf=0,dirty=false;const req=()=>{dirty=true;if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(dirty){dirty=false;paint()}})};R3=req;
+  let raf=0,dirty=false,actT=0,actTm=0;const act=()=>{actT=performance.now();clearTimeout(actTm);actTm=setTimeout(()=>{actT=0;req()},180)};const req=()=>{dirty=true;if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(dirty){dirty=false;paint()}})};R3=req;
   const ro=new ResizeObserver(req);ro.observe(cv);
   /* gestures: 1 finger rotate (any direction), 2 fingers pinch + pan, wheel zoom, inertia */
   const pan=(sx,sy)=>{const k=span*1.12/st.zoom/(Math.min(W,Hh)*1.05);const dx=sx*k,dy=sy*k/Math.max(.35,Math.sin(st.pitch));st.px+=-K.cy*dx+K.sy*dy;st.pz+=K.sy*dx+K.cy*dy};
@@ -169,15 +169,26 @@ function setup3d(){if(R3stop)R3stop();const cv=$('#c3');if(!cv)return;const ctx=
   cv.onpointerdown=e=>{stopInert();cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;last={x:e.clientX,y:e.clientY};lastT=performance.now();vel=[0,0];
     if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),z:st.zoom,mx:(a.x+b.x)/2,my:(a.y+b.y)/2}}};
   cv.onpointermove=e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    if(ptrs.size>=2&&pinch){const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y),mx=(a.x+b.x)/2,my=(a.y+b.y)/2;st.zoom=Math.max(.25,Math.min(8,pinch.z*d/pinch.d));
+    if(ptrs.size>=2&&pinch){const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y),mx=(a.x+b.x)/2,my=(a.y+b.y)/2;const rc=cv.getBoundingClientRect();act();zoomAt(pinch.z*d/pinch.d,mx-rc.left,my-rc.top);
       pan(mx-pinch.mx,my-pinch.my);pinch.mx=mx;pinch.my=my;moved=9;req();return}
-    if(e.buttons===2||e.shiftKey){pan(e.clientX-last.x,e.clientY-last.y);last={x:e.clientX,y:e.clientY};moved=9;req();return}
+    if(e.buttons===2||e.shiftKey){act();pan(e.clientX-last.x,e.clientY-last.y);last={x:e.clientX,y:e.clientY};moved=9;req();return}
     const dx=e.clientX-last.x,dy=e.clientY-last.y,now=performance.now(),dt=Math.max(1,now-lastT);if(Math.abs(dx)+Math.abs(dy)>0)moved+=Math.abs(dx)+Math.abs(dy);
-    st.yaw+=dx*.0085;st.pitch=Math.max(.04,Math.min(1.55,st.pitch+dy*.0065));vel=[dx/dt*16,dy/dt*16];last={x:e.clientX,y:e.clientY};lastT=now;req()};
+    act();st.yaw+=dx*.0085;st.pitch=Math.max(.04,Math.min(1.55,st.pitch+dy*.0065));vel=[dx/dt*16,dy/dt*16];last={x:e.clientX,y:e.clientY};lastT=now;req()};
   const up=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(ptrs.size)return;
-    if(moved<6){tap(e);return}if(Math.abs(vel[0])+Math.abs(vel[1])>1){const step=()=>{vel=[vel[0]*.92,vel[1]*.92];st.yaw+=vel[0]*.0085;st.pitch=Math.max(.04,Math.min(1.55,st.pitch+vel[1]*.0065));paint();if(Math.abs(vel[0])+Math.abs(vel[1])>.15)inert=requestAnimationFrame(step);else inert=0};inert=requestAnimationFrame(step)}};
+    if(moved<6){tap(e);return}if(Math.abs(vel[0])+Math.abs(vel[1])>1){const step=()=>{act();vel=[vel[0]*.92,vel[1]*.92];st.yaw+=vel[0]*.0085;st.pitch=Math.max(.04,Math.min(1.55,st.pitch+vel[1]*.0065));paint();if(Math.abs(vel[0])+Math.abs(vel[1])>.15)inert=requestAnimationFrame(step);else inert=0};inert=requestAnimationFrame(step)}};
   cv.onpointerup=up;cv.onpointercancel=e=>{ptrs.delete(e.pointerId);pinch=null};cv.oncontextmenu=e=>e.preventDefault();
-  cv.onwheel=e=>{e.preventDefault();st.zoom=Math.max(.25,Math.min(8,st.zoom*(e.deltaY<0?1.1:.9)));req()};
+  cv.onwheel=e=>{e.preventDefault();const rc=cv.getBoundingClientRect();const dy=e.deltaMode===1?e.deltaY*16:e.deltaY;smoothZoom(Math.exp(-Math.max(-300,Math.min(300,dy))*.0022),e.clientX-rc.left,e.clientY-rc.top)};
+  /* zoom toward a screen point (keeps what is under the fingers/cursor in place) and eased zoom for wheel & buttons */
+  const clampZ=z=>Math.max(.25,Math.min(8,z));
+  function zoomAt(nz,sx,sy){nz=clampZ(nz);if(sx==null||!W){st.zoom=nz;return}const a=unproject(sx,sy,0);st.zoom=nz;K=cam();const b=unproject(sx,sy,0);if(a&&b){st.px+=a[0]-b[0];st.pz+=a[2]-b[2];K=cam()}}
+  let zt=0,zx=null,zy=null,zA=0;
+  function smoothZoom(f,sx,sy){stopInert();zt=clampZ((zt||st.zoom)*f);zx=sx;zy=sy;if(!zA)zA=requestAnimationFrame(stepZ)}
+  function stepZ(){act();const d=zt-st.zoom;if(Math.abs(d)<.003*st.zoom){zoomAt(zt,zx,zy);paint();zA=0;zt=0;return}zoomAt(st.zoom+d*.3,zx,zy);paint();zA=requestAnimationFrame(stepZ)}
+  R3zoom=f=>smoothZoom(f,W/2,Hh/2);
+  /* frame the whole model on screen (first view, floor change, reset) */
+  function autoFit(){for(let it=0;it<4;it++){K=cam();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const f of F)for(const p of f.pts){const c=toCam(p);if(c[2]<NEAR)continue;const q=scr(c);x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1])}
+    if(x1<x0)break;const a=unproject((x0+x1)/2,(y0+y1)/2,0),b=unproject(W/2,Hh/2,0);if(a&&b){st.px+=a[0]-b[0];st.pz+=a[2]-b[2]}
+    const k=Math.min(W*.9/Math.max(1,x1-x0),Hh*.86/Math.max(1,y1-y0));st.zoom=clampZ(st.zoom*Math.max(.5,Math.min(2,k)))}K=cam()}
   let lastTap=0;
   function tap(e){const rc=cv.getBoundingClientRect(),x=e.clientX-rc.left,y=e.clientY-rc.top;const box=$('#pick3');
     const pin=picks.find(p=>Math.hypot(p.x-x,p.y-y)<p.r);if(pin){location.hash='issue-'+pin.issue;return}
@@ -185,7 +196,7 @@ function setup3d(){if(R3stop)R3stop();const cv=$('#c3');if(!cv)return;const ctx=
     const hit=[...drawn].reverse().find(d=>(d.f.kind==='floor'||d.f.kind==='item'||d.f.kind==='slab')&&d.f.ref&&inside(d.S));
     if(ui.placeItem&&hit&&hit.f.ref.r){const it=byId('items',ui.placeItem),r=hit.f.ref.r;if(it&&r.s&&r.s.id===it.secId){const p=unproject(x,y,(hit.f.ref.m.lv||0)*(solo?0:FH*1.9));if(p){upd('items',it.id,{pos:{f:it.secId,x:r1(p[0]-(r.x+(hit.f.ref.m.ox||0))),y:r1(p[2]-r.y)}},'وضع جهاز');toast(L('تم','Done'))}}else toast(L('اضغط داخل غرفة الجهاز','Tap inside the device’s room'));ui.placeItem=null;return}
     if(!hit){box.innerHTML='';return}
-    const now=Date.now();if(now-lastTap<320&&hit.f.ref.r){const r=hit.f.ref.r;st.px=(r.x+r.w/2+(hit.f.ref.m.ox||0))-C.x;st.pz=(r.y+r.h/2)-C.z;st.zoom=Math.min(8,Math.max(2.2,st.zoom*1.6));req()}lastTap=now;
+    const now=Date.now();if(now-lastTap<320&&hit.f.ref.r){const r=hit.f.ref.r;st.px=(r.x+r.w/2+(hit.f.ref.m.ox||0))-C.x;st.pz=(r.y+r.h/2)-C.z;K=cam();smoothZoom(Math.min(8,Math.max(2.2,st.zoom*1.6))/st.zoom,W/2,Hh/2)}lastTap=now;
     if(hit.f.ref.item){const i=hit.f.ref.item;box.innerHTML=`<div class="card"><b>${esc(i.name)}</b> ${chip(ITST[i.status||'ok'][0],ITST[i.status||'ok'][1])}<div class="note">${esc(i.cat||'')}</div><div class="btns" style="margin-top:8px"><a class="btn sm" href="#item-${esc(i.id)}">${L('فتح','Open')}</a>${can('issue_new')?btn(L('بلاغ','Report'),'newIssue','item:'+i.id,'sm ghost'):''}${can('item_edit')?btn(L('تحريك','Move'),'move3d',i.id,'sm ghost'):''}</div></div>`;return}
     const r=hit.f.ref.r;if(!r.s){box.innerHTML='';return}const s=r.s,set=desc(s.id);const its=inH('items').filter(i=>set.has(i.secId)),iss=inH('issues').filter(i=>isOpen(i)&&set.has(i.secId)),st2=secStatus(s.id);
     box.innerHTML=`<div class="card"><b>${esc(s.name)}</b> ${chip(STL[st2],st2)}<div class="note">${N(its.length)} ${L('جهاز','devices')} · ${N(iss.length)} ${L('بلاغ مفتوح','open issues')} · ${N(r.w,{maximumFractionDigits:1})}×${N(r.h,{maximumFractionDigits:1})} ${L('م','m')}</div>${iss.slice(0,3).map(i=>`<div><a href="#issue-${esc(i.id)}" style="text-decoration:underline">${esc(i.title)}</a> ${chip(IST[i.status],ISTC[i.status])}</div>`).join('')}
@@ -193,7 +204,7 @@ function setup3d(){if(R3stop)R3stop();const cv=$('#c3');if(!cv)return;const ctx=
   function unproject(x,y,planeY){/* cast a ray from the camera through the screen point to the floor plane */
     const f=fpx();const dx=(x-W/2)/f,dy=-(y-Hh/2)/f;const dir=[dx,dy,1];/* camera space to world */
     const y2=dir[1],z2=dir[2];const yW=y2*K.cp-z2*K.sp,z1=y2*K.sp+z2*K.cp;const xW=dir[0]*K.cy+z1*K.sy,zW=-dir[0]*K.sy+z1*K.cy;const o=K.pos;if(Math.abs(yW)<1e-6)return null;const t=(planeY-o[1])/yW;if(t<0)return null;return[o[0]+xW*t,planeY,o[2]+zW*t]}
-  R3stop=()=>{ro.disconnect();stopInert();if(raf)cancelAnimationFrame(raf)};paint()}
+  R3stop=()=>{ro.disconnect();stopInert();if(raf)cancelAnimationFrame(raf);if(zA)cancelAnimationFrame(zA);R3zoom=null};paint()}
 A.move3d=id=>{ui.placeItem=id;toast(L('اضغط على المكان الجديد داخل الغرفة','Tap the new spot inside the room'))};
 
 /* ---------- dashboard: KPIs + charts ---------- */
