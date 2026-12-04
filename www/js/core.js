@@ -4,7 +4,7 @@ const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const COLS=['homes','members','sections','items','issues','tasks','plants','zones','techs','expenses','stock','safety','audit','notifs','records'];
 const S={};COLS.forEach(c=>S[c]=[]);
 let DB=null,UID=null,ASSETS=null,SAMPLE=null,DICT=null,DL=null,MODE='local',RO=false,LOADED=false,STALE=false;
-const APPV='3.0.1';
+const APPV='3.0.2';
 const NATIVE=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
 const CAP=NATIVE?(window.Capacitor.Plugins||{}):{};
 const CFG=window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey&&!/ضع|PASTE/.test(window.FIREBASE_CONFIG.apiKey)?window.FIREBASE_CONFIG:null;

@@ -1,6 +1,6 @@
 {
   "name": "bayt-home",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "private": true,
   "description": "بيتي - تطبيق إدارة المنزل",
   "scripts": {
@@ -24,6 +24,6 @@
     "esbuild": "^0.24.0",
     "@fontsource/ibm-plex-sans-arabic": "^5.0.0"
   },
-  "notes": "الذكاء الاصطناعي يتجاوز النموذج المزدحم تلقائياً ويتذكر النموذج الذي يعمل",
+  "notes": "اختبار التحديث الداخلي ✓",
   "nativeLevel": 3
 }
